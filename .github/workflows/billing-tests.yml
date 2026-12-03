@@ -1,0 +1,64 @@
+name: billing-tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Nightly: catches Stripe API drift even when nothing in this repo changed.
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    name: Offline webhook tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:offline
+
+  stripe-test-mode:
+    name: Stripe test-mode billing tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Secrets are not passed to fork PRs, so skip them there instead of failing.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    # One run at a time: all runs share the same test account.
+    concurrency:
+      group: stripe-test-mode
+      cancel-in-progress: false
+    env:
+      STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check for test key
+        id: key
+        run: |
+          if [ -z "$STRIPE_SECRET_KEY" ]; then
+            echo "::notice::STRIPE_TEST_SECRET_KEY is not configured; skipping Stripe test-mode suite"
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: steps.key.outputs.present == 'true'
+        run: npm ci
+      - name: Create test prices (idempotent)
+        if: steps.key.outputs.present == 'true'
+        run: npm run fixtures
+      - name: Run Stripe test-mode suite
+        if: steps.key.outputs.present == 'true'
+        run: npm run test:stripe

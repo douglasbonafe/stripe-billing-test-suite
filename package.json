@@ -1,0 +1,19 @@
+{
+  "name": "stripe-billing-test-suite",
+  "version": "1.0.0",
+  "description": "Stripe test-mode billing tests: trial, upgrade, declined payment, webhook replay",
+  "scripts": {
+    "test": "node --test test/offline/*.test.js",
+    "test:offline": "node --test test/offline/*.test.js",
+    "test:stripe": "node --test --test-concurrency=1 test/stripe/*.test.js",
+    "fixtures": "node scripts/setup-fixtures.js"
+  },
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "stripe": "23.2.0"
+  }
+}
